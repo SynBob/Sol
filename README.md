@@ -1,0 +1,69 @@
+# Sol
+
+**Where the planets are right now, in your Mac's menu bar.** Sol shows the degree and sign of any planets you pin, updated as they move. Click for the full table: sign, house and retrograde for the Sun, Moon, planets, lunar nodes, Ascendant and Midheaven.
+
+It works in the sidereal zodiac with Placidus houses, or tropical if you prefer. It's calculated on your Mac, so it works offline and sends nothing anywhere.
+
+<img src="docs/menu.png" width="500" alt="Sol in the Mac menu bar, listing the sign, degree and house of each planet">
+
+## Install
+
+Needs macOS 13 or later and Apple's Command Line Tools (`xcode-select --install`).
+
+    git clone https://github.com/b0bgh0sh/sol-ephemeris.git
+    cd sol-ephemeris
+    bash install.sh
+
+It asks whether to install for just you or for all users. Run it again after an update.
+
+## Use
+
+- **Click** the menu bar for the table. Click a row to pin or unpin it. You can pin up to four, and a fifth replaces the oldest. With nothing pinned, Sol shows a sun.
+- **City** sets where the houses are worked out for. Type a city, or a latitude and longitude such as `51.05, -114.07`.
+- **Zodiac** offers sidereal (Lahiri, Krishnamurti, Fagan-Bradley or Raman) and tropical.
+- **Houses** offers Placidus, Whole Sign and Equal.
+- **Show** switches the table between signs and nakshatras with padas, in the Lahiri, Krishnamurti and Raman zodiacs. The symbol beside each position is always the sign. P. and U. stand for Purva and Uttara.
+- **Lunar Nodes** offers mean or true. They can be more than a degree apart.
+- **Show Signs in Menu Bar** adds the sign after each degree. Turn it off to save space.
+- **Option-click** for some advice.
+
+Choose the zodiac and the house system:
+
+<img src="docs/zodiac.png" width="400" alt="Zodiac choices: sidereal Lahiri, Krishnamurti, Fagan-Bradley and Raman, or tropical"> <img src="docs/houses.png" width="400" alt="House choices: Placidus, Whole Sign and Equal">
+
+Show nakshatras and padas in place of signs, or pin several planets and switch to the true nodes:
+
+<img src="docs/nakshatra.png" width="400" alt="Planets listed with their nakshatra and pada"> <img src="docs/pins-and-nodes.png" width="400" alt="Moon, Jupiter, Saturn and Uranus pinned to the menu bar, with the true lunar nodes chosen">
+
+Start typing and the city fills in:
+
+<img src="docs/city.png" width="400" alt="City box completing San Francisco">
+
+## Questions
+
+**How accurate is it?**
+Within about one arcminute of Swiss Ephemeris from 1900 to 2100, for planets, angles and house cusps. That was checked on 6,000 random charts between 60° north and south.
+
+**Why is a planet in a different sign from other apps?**
+Most Western apps use the tropical zodiac, about 24° away from the sidereal one. Different sidereal systems also vary by a degree or two.
+
+**Where did Rahu and Ketu go?**
+With the tropical or Fagan-Bradley zodiac, they're called North Node and South Node, as Western astrologers know them. Those two also show Lilith, the mean Black Moon.
+
+**Why are the nodes different in another app?**
+It may use the true node where Sol uses the mean one. Change it under **Lunar Nodes**.
+
+**Why does it say Whole Sign when I chose Placidus?**
+Placidus can't be calculated near the poles, because some degrees never rise or set there.
+
+## Remove
+
+    bash install.sh uninstall
+
+## Files
+
+`sky.h` works out the positions and houses, `main.m` is the app, `cities.txt` is the city list, and `install.sh` builds and installs. `astronomy.c` and `astronomy.h` are from Astronomy Engine by Don Cross.
+
+## Licence
+
+MIT, see `LICENSE`. For the included library and city data, see `THIRD_PARTY_NOTICES.md`.
