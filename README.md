@@ -25,12 +25,16 @@ It asks whether to install for just you or for all users. Run it again after an 
 - **Show** switches the table between signs and nakshatras with padas, in the Lahiri, Krishnamurti and Raman zodiacs. The symbol beside each position is always the sign. P. and U. stand for Purva and Uttara.
 - **Lunar Nodes** offers mean or true. They can be more than a degree apart. The mean nodes are always retrograde, while the true ones sometimes move forwards for a few days.
 - **Status** shows how each planet is doing. **℞** means retrograde. A **flame** means combust, or too close to the Sun, and a small **sun** means cazimi, at its very centre.
-- **Show Signs in Menu Bar** adds the sign after each degree. Turn it off to save space.
+- **Signs in Menu Bar** shows the sign after each degree as text (3° Can) or as a symbol (3° ♋). Hide it to save space.
 - **Option-click** for some advice.
 
 Choose the zodiac and the house system:
 
 <img src="docs/zodiac.png" width="400" alt="Zodiac choices: sidereal Lahiri, Krishnamurti, Fagan-Bradley and Raman, or tropical"> <img src="docs/houses.png" width="400" alt="House choices: Placidus, Whole Sign and Equal">
+
+Choose how signs appear in the menu bar. The Status column marks retrograde and combust planets:
+
+<img src="docs/signs.png" width="500" alt="Signs in Menu Bar set to Text, with Symbols and Hidden as the other choices">
 
 Show nakshatras and padas in place of signs, or pin several planets and switch to the true nodes:
 

@@ -23,6 +23,8 @@ static NSString *const kNakshatra[27] = { @"Ashwini", @"Bharani", @"Krittika", @
     @"U. Bhadrapada", @"Revati" };
 static NSString *const kShow[2] = { @"Sign", @"Nakshatra and Pada" };
 static NSString *const kNodes[2] = { @"Mean", @"True" };
+enum { SYMBOLS, TEXT, HIDDEN, MENU_SIGNS };
+static NSString *const kMenuSigns[MENU_SIGNS] = { @"Symbols", @"Text", @"Hidden" };
 static NSString *const kOrdinal[13] = { @"", @"1st", @"2nd", @"3rd", @"4th", @"5th", @"6th", @"7th", @"8th", @"9th", @"10th", @"11th", @"12th" };
 static const NSUInteger kMostPins = 4;
 
@@ -162,9 +164,9 @@ static NSArray<City *> *loadCities(void) {
 @implementation App {
     NSStatusItem *_item;
     NSMenu *_menu;
-    NSMenuItem *_heading, *_moon, *_zodiacItem, *_housesItem, *_nodesItem, *_showItem, *_cityItem;
-    NSMutableArray<Row *> *_planets, *_zodiacs, *_systems, *_nodes, *_shows;
-    Row *_labels, *_signs, *_login;
+    NSMenuItem *_heading, *_moon, *_zodiacItem, *_housesItem, *_nodesItem, *_showItem, *_signsItem, *_cityItem;
+    NSMutableArray<Row *> *_planets, *_zodiacs, *_systems, *_nodes, *_shows, *_signs;
+    Row *_labels, *_login;
     NSTimer *_timer;
     NSArray<City *> *_cities;                              // only while choosing one
     Sky _sky;
@@ -248,8 +250,9 @@ static NSArray<City *> *loadCities(void) {
     _shows = [self addChoices:kShow count:2 action:@selector(chooseShow:) to:_showItem];
     _nodesItem = [self add:@"" action:NULL to:m];
     _nodes = [self addChoices:kNodes count:2 action:@selector(chooseNodes:) to:_nodesItem];
+    _signsItem = [self add:@"" action:NULL to:m];
+    _signs = [self addChoices:kMenuSigns count:MENU_SIGNS action:@selector(chooseSigns:) to:_signsItem];
     _cityItem = [self add:@"" action:@selector(chooseCity:) to:m];
-    _signs = [self addRow:@"Show Signs in Menu Bar" width:440 action:@selector(toggleSigns:) to:m];
     _login = [self addRow:@"Open at Login" width:440 action:@selector(toggleLogin:) to:m];
     [m addItem:NSMenuItem.separatorItem];
     NSMenuItem *quit = [self add:@"Quit Sol" action:@selector(terminate:) to:m];
@@ -315,9 +318,16 @@ static NSArray<City *> *loadCities(void) {
     for (Row *row in _shows) row.on = row.number == show;
     _nodesItem.title = [@"Lunar Nodes: " stringByAppendingString:kNodes[nodes]];
     for (Row *row in _nodes) row.on = row.number == nodes;
-    _signs.on = [settings() boolForKey:@"showSigns"];
+    _signsItem.title = [@"Signs in Menu Bar: " stringByAppendingString:kMenuSigns[self.menuSigns]];
+    for (Row *row in _signs) row.on = row.number == self.menuSigns;
     _login.on = self.opensAtLogin;
     [self showPins:pins];
+}
+
+// Symbols, text or hidden. Text to start with, unless an earlier version was set to hide them.
+- (int)menuSigns {
+    if (![settings() objectForKey:@"menuSigns"]) return [settings() boolForKey:@"showSigns"] ? TEXT : HIDDEN;
+    return choice(@"menuSigns", MENU_SIGNS);
 }
 
 - (NSArray<NSNumber *> *)pins {
@@ -330,11 +340,13 @@ static NSArray<City *> *loadCities(void) {
 
 - (void)showPins:(NSArray<NSNumber *> *)pins {
     CGFloat size = 13;
+    int signs = self.menuSigns;
     // A named colour, so macOS adjusts it to suit the menu bar.
     NSDictionary *plain = @{ NSFontAttributeName: [NSFont monospacedDigitSystemFontOfSize:size weight:NSFontWeightRegular],
                              NSForegroundColorAttributeName: NSColor.labelColor };
     NSMutableDictionary *larger = [plain mutableCopy];
     larger[NSFontAttributeName] = [NSFont systemFontOfSize:size + 3];
+    larger[NSStrokeWidthAttributeName] = @(-2.5);          // the symbols come in one thin weight; this thickens them (negative: outline and fill)
     NSMutableAttributedString *title = [NSMutableAttributedString new];
     void (^put)(NSString *, NSDictionary *) = ^(NSString *text, NSDictionary *style) {
         [title appendAttributedString:[[NSAttributedString alloc] initWithString:text attributes:style]];
@@ -346,7 +358,8 @@ static NSArray<City *> *loadCities(void) {
         if (title.length) put(@"   ", plain);
         put(kSymbol[i], i == ASC || i == MC ? plain : larger);
         put([NSString stringWithFormat:@" %d°", minutes % 1800 / 60], plain);
-        if (_signs.on) { put(@" ", plain); put(kSignSymbol[minutes / 1800], larger); }
+        if (signs == SYMBOLS) { put(@" ", plain); put(kSignSymbol[minutes / 1800], larger); }
+        if (signs == TEXT) put([@" " stringByAppendingString:[kSign[minutes / 1800] substringToIndex:3]], plain);      // Ari, Tau, Gem
         if (_sky.retrograde[i]) put(@" ℞", plain);
     }
     NSStatusBarButton *button = _item.button;
@@ -374,7 +387,7 @@ static NSArray<City *> *loadCities(void) {
 - (void)chooseHouses:(Row *)row { [settings() setInteger:row.number forKey:@"houses"]; [self refresh]; }
 - (void)chooseShow:(Row *)row { [settings() setInteger:row.number forKey:@"show"]; [self refresh]; }
 - (void)chooseNodes:(Row *)row { [settings() setInteger:row.number forKey:@"nodes"]; [self refresh]; }
-- (void)toggleSigns:(Row *)row { [settings() setBool:!row.on forKey:@"showSigns"]; [self refresh]; }
+- (void)chooseSigns:(Row *)row { [settings() setInteger:row.number forKey:@"menuSigns"]; [self refresh]; }
 
 - (NSInteger)numberOfItemsInComboBox:(NSComboBox *)box { return (NSInteger)_cities.count; }
 - (id)comboBox:(NSComboBox *)box objectValueForItemAtIndex:(NSInteger)i {
