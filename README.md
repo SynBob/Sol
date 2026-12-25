@@ -6,7 +6,7 @@
 
 It works in the sidereal zodiac with Placidus houses, or tropical if you prefer. It's calculated on your Mac, so it works offline and sends nothing anywhere.
 
-<img src="docs/menu.png" width="500" alt="Sol in the Mac menu bar, listing the sign, degree and house of each planet">
+<img src="docs/menu.png" width="472" alt="Sol in the Mac menu bar, listing each planet’s position, nakshatra, house and status">
 
 ## Install
 
