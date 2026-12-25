@@ -167,7 +167,7 @@ static NSArray<City *> *loadCities(void) {
     NSMenuItem *_heading, *_moon, *_zodiacItem, *_housesItem, *_nodesItem, *_showItem, *_signsItem, *_cityItem;
     NSMutableArray<Row *> *_planets, *_zodiacs, *_systems, *_nodes, *_shows, *_signs;
     Row *_labels, *_login;
-    NSTimer *_timer;
+    NSTimer *_timer, *_live;                               // _live runs only while the menu is open
     NSArray<City *> *_cities;                              // only while choosing one
     Sky _sky;
 }
@@ -268,10 +268,29 @@ static NSArray<City *> *loadCities(void) {
     _item.menu = _menu;                                    // taken away again when it closes
     [_item.button performClick:nil];
 }
-- (void)menuWillOpen:(NSMenu *)menu { [self refresh]; }
-- (void)menuDidClose:(NSMenu *)menu { _item.menu = nil; }
+- (void)menuWillOpen:(NSMenu *)menu {
+    [self refresh];
+    // Keep the open menu current. An open menu may not redraw by itself, so ask it to.
+    [_live invalidate];
+    __weak App *weak = self;
+    _live = [NSTimer timerWithTimeInterval:2 repeats:YES block:^(NSTimer *t) { [weak refresh]; [weak redraw]; }];
+    [NSRunLoop.mainRunLoop addTimer:_live forMode:NSRunLoopCommonModes];
+    [NSRunLoop.mainRunLoop addTimer:_live forMode:NSEventTrackingRunLoopMode];
+}
+- (void)menuDidClose:(NSMenu *)menu {
+    [_live invalidate];
+    _live = nil;
+    _item.menu = nil;
+}
+- (void)redraw {
+    [_labels displayIfNeeded];
+    for (Row *row in _planets) [row displayIfNeeded];
+}
 
 #pragma mark Showing the sky
+
+// Changing a title makes an open menu lay itself out again, so only do it when there's something new.
+static void setTitle(NSMenuItem *item, NSString *title) { if (![item.title isEqualToString:title]) item.title = title; }
 
 - (void)refresh {
     double ut = NSDate.date.timeIntervalSince1970 / 86400 - 10957.5;       // days from noon UTC, 1 January 2000
@@ -297,28 +316,28 @@ static NSArray<City *> *loadCities(void) {
         row.mark = sun == COMBUST ? @"flame.fill" : sun == CAZIMI ? @"sun.max.fill" : nil;
         if (sun) row.title = [row.title stringByAppendingString:sun == COMBUST ? @", combust" : @", cazimi"];
         row.on = [pins containsObject:@(i)];
-        if (i == LILITH) row.enclosingMenuItem.hidden = !western(zodiac);
+        if (i == LILITH && row.enclosingMenuItem.hidden == western(zodiac)) row.enclosingMenuItem.hidden = !western(zodiac);
     }
     _labels.columns = @[ @"", @"Planet", @"Position", @"", stars ? @"Nakshatra, Pada" : @"Sign", @"House", @"Status" ];
     _labels.title = stars ? @"Planet, position, nakshatra and pada, house, status" : @"Planet, position, sign, house, status";
     NSString *time = [NSDateFormatter localizedStringFromDate:NSDate.date dateStyle:NSDateFormatterMediumStyle
                                                     timeStyle:NSDateFormatterShortStyle];
     NSString *city = [settings() stringForKey:@"city"] ?: @"";
-    _heading.title = [NSString stringWithFormat:@"%@ · click a row to pin it", time];
-    _moon.title = [NSString stringWithFormat:@"%@, %.0f%% lit", @(sky_moon_phase(_sky.moonAngle)),
-                   (1 - cos(_sky.moonAngle * SKY_RAD)) * 50];
-    _zodiacItem.title = [@"Zodiac: " stringByAppendingString:kZodiac[zodiac]];
-    _housesItem.title = _sky.houses == houses ? [@"Houses: " stringByAppendingString:kHouses[houses]]
-                                              : @"Houses: Whole Sign (no Placidus this far north or south)";
-    _cityItem.title = [NSString stringWithFormat:@"City: %@", city];
+    setTitle(_heading, [NSString stringWithFormat:@"%@ · click a row to pin it", time]);
+    setTitle(_moon, [NSString stringWithFormat:@"%@, %.0f%% lit", @(sky_moon_phase(_sky.moonAngle)),
+                   (1 - cos(_sky.moonAngle * SKY_RAD)) * 50]);
+    setTitle(_zodiacItem, [@"Zodiac: " stringByAppendingString:kZodiac[zodiac]]);
+    setTitle(_housesItem, _sky.houses == houses ? [@"Houses: " stringByAppendingString:kHouses[houses]]
+                                              : @"Houses: Whole Sign (no Placidus this far north or south)");
+    setTitle(_cityItem, [NSString stringWithFormat:@"City: %@", city]);
     for (Row *row in _zodiacs) row.on = row.number == zodiac;
     for (Row *row in _systems) row.on = row.number == houses;
-    _showItem.title = [@"Show: " stringByAppendingString:kShow[show]];
-    _showItem.hidden = western(zodiac);
+    setTitle(_showItem, [@"Show: " stringByAppendingString:kShow[show]]);
+    if (_showItem.hidden != western(zodiac)) _showItem.hidden = western(zodiac);
     for (Row *row in _shows) row.on = row.number == show;
-    _nodesItem.title = [@"Lunar Nodes: " stringByAppendingString:kNodes[nodes]];
+    setTitle(_nodesItem, [@"Lunar Nodes: " stringByAppendingString:kNodes[nodes]]);
     for (Row *row in _nodes) row.on = row.number == nodes;
-    _signsItem.title = [@"Signs in Menu Bar: " stringByAppendingString:kMenuSigns[self.menuSigns]];
+    setTitle(_signsItem, [@"Signs in Menu Bar: " stringByAppendingString:kMenuSigns[self.menuSigns]]);
     for (Row *row in _signs) row.on = row.number == self.menuSigns;
     _login.on = self.opensAtLogin;
     [self showPins:pins];
@@ -366,7 +385,7 @@ static NSArray<City *> *loadCities(void) {
     BOOL any = title.length > 0;
     button.image = any ? nil : [NSImage imageWithSystemSymbolName:@"sun.max.fill" accessibilityDescription:@"Sol"];
     button.imagePosition = any ? NSNoImage : NSImageOnly;
-    button.attributedTitle = title;
+    if (![button.attributedTitle isEqualToAttributedString:title]) button.attributedTitle = title;
 }
 
 #pragma mark Choices
