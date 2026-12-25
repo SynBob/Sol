@@ -10,8 +10,8 @@ It works in the sidereal zodiac with Placidus houses, or tropical if you prefer.
 
 Needs macOS 13 or later and Apple's Command Line Tools (`xcode-select --install`).
 
-    git clone https://github.com/b0bgh0sh/sol-ephemeris.git
-    cd sol-ephemeris
+    git clone https://github.com/b0bgh0sh/Sol.git
+    cd Sol
     bash install.sh
 
 It asks whether to install for just you or for all users. Run it again after an update.
