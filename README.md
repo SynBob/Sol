@@ -10,7 +10,7 @@ It works in the sidereal zodiac with Placidus houses, or tropical if you prefer.
 
 Needs macOS 13 or later and Apple's Command Line Tools (`xcode-select --install`).
 
-    git clone https://github.com/b0bgh0sh/Sol.git
+    git clone https://github.com/SynBob/Sol.git
     cd Sol
     bash install.sh
 
