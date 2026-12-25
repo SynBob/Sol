@@ -1,3 +1,5 @@
+<img src="docs/icon.png" width="128" alt="Sol app icon">
+
 # Sol
 
 **Where the planets are right now, in your Mac's menu bar.** Sol shows the degree and sign of any planets you pin, updated as they move. Click for the full table: sign, house and retrograde for the Sun, Moon, planets, lunar nodes, Ascendant and Midheaven.
