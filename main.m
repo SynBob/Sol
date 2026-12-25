@@ -47,7 +47,7 @@ static NSString *nameOf(int point, int zodiac) {
 @interface Row : NSView
 @property (nonatomic) BOOL on, label;          // a label only names the columns
 @property (nonatomic) NSInteger number;
-@property (nonatomic, copy) NSString *title;
+@property (nonatomic, copy) NSString *title, *mark;        // mark: a symbol drawn after the columns
 @property (nonatomic, copy) NSArray<NSString *> *columns;
 - (instancetype)initWithTitle:(NSString *)title width:(CGFloat)width target:(id)target action:(SEL)action;
 @end
@@ -74,6 +74,7 @@ static NSString *nameOf(int point, int zodiac) {
 
 - (void)setTitle:(NSString *)title { _title = [title copy]; self.needsDisplay = YES; }
 - (void)setColumns:(NSArray<NSString *> *)columns { _columns = [columns copy]; self.needsDisplay = YES; }
+- (void)setMark:(NSString *)mark { _mark = [mark copy]; self.needsDisplay = YES; }
 - (void)setOn:(BOOL)on { _on = on; _tick.hidden = !on; }
 - (void)setHovered:(BOOL)hovered { _hovered = hovered; self.needsDisplay = YES; }
 - (void)mouseEntered:(NSEvent *)e { [self setHovered:YES]; }
@@ -95,18 +96,30 @@ static NSString *nameOf(int point, int zodiac) {
     CGFloat size = [NSFont menuFontOfSize:0].pointSize - (_label ? 2 : 0);
     NSDictionary *style = @{ NSFontAttributeName: [NSFont monospacedDigitSystemFontOfSize:size weight:NSFontWeightRegular],
                              NSForegroundColorAttributeName: color };
-    if (!_columns) { [self draw:_title at:16 style:style right:NO]; return; }
-    // Left edges, except the position, which lines up on its right.
-    static const CGFloat edge[] = { 14, 44, 182, 189, 214, 326, 366 };
+    if (!_columns) { [self draw:_title at:16 style:style align:0]; return; }
+    // Text starts at its place and the position ends at it. Symbols vary in width, so they're centred on it.
+    static const CGFloat Left = 0, Centre = 0.5, Right = 1;                // how much of the width goes before x
+    const struct { CGFloat x, align; } place[] = { { 23, Centre }, { 44, Left }, { 180, Right }, { 197, Centre },
+        { 214, Left }, { 326, Left }, { 374, Centre } };
     NSMutableDictionary *larger = [style mutableCopy];     // the symbols are drawn small for their size
     larger[NSFontAttributeName] = [NSFont systemFontOfSize:size + 4];
-    for (NSUInteger i = 0; i < _columns.count && i < 7; i++)
-        [self draw:_columns[i] at:edge[i] style:i == 0 || i == 3 ? larger : style right:i == 2];
+    for (NSUInteger i = 0; i < _columns.count && i < 7; i++) {
+        if (_label && i == 6) [self draw:_columns[i] at:place[i].x - 7 style:style align:Left];        // starts where the marks do
+        else [self draw:_columns[i] at:place[i].x style:i == 0 || i == 3 ? larger : style align:place[i].align];
+    }
+    if (_mark) {                                           // in the same colour as the text, after any retrograde sign
+        CGFloat centre = [_columns.lastObject length] ? 394 : 374;
+        NSImage *image = [[NSImage imageWithSystemSymbolName:_mark accessibilityDescription:nil]
+            imageWithSymbolConfiguration:[[NSImageSymbolConfiguration configurationWithPointSize:size - 1 weight:NSFontWeightRegular]
+                configurationByApplyingConfiguration:[NSImageSymbolConfiguration configurationWithPaletteColors:@[ color ]]]];
+        NSSize s = image.size;
+        [image drawInRect:NSMakeRect(centre - s.width / 2, (self.bounds.size.height - s.height) / 2, s.width, s.height)];
+    }
 }
 
-- (void)draw:(NSString *)text at:(CGFloat)x style:(NSDictionary *)style right:(BOOL)right {
+- (void)draw:(NSString *)text at:(CGFloat)x style:(NSDictionary *)style align:(CGFloat)align {
     NSSize s = [text sizeWithAttributes:style];
-    [text drawAtPoint:NSMakePoint(right ? x - s.width : x, (self.bounds.size.height - s.height) / 2) withAttributes:style];
+    [text drawAtPoint:NSMakePoint(x - s.width * align, (self.bounds.size.height - s.height) / 2) withAttributes:style];
 }
 
 // VoiceOver: a tick box it can read and press.
@@ -213,13 +226,13 @@ static NSArray<City *> *loadCities(void) {
     m.delegate = self;
     _heading = [self add:@"" action:NULL to:m];
     _heading.enabled = NO;
-    _labels = [self addRow:@"" width:420 action:NULL to:m];
+    _labels = [self addRow:@"" width:440 action:NULL to:m];
     _labels.label = YES;
     _planets = [NSMutableArray new];
     for (int n = 0; n < SKY_POINTS; n++) {
         int i = kOrder[n];
         if (i == ASC) [m addItem:NSMenuItem.separatorItem];
-        Row *row = [self addRow:kName[i] width:420 action:@selector(togglePin:) to:m];
+        Row *row = [self addRow:kName[i] width:440 action:@selector(togglePin:) to:m];
         row.number = i;
         [_planets addObject:row];
     }
@@ -236,8 +249,8 @@ static NSArray<City *> *loadCities(void) {
     _nodesItem = [self add:@"" action:NULL to:m];
     _nodes = [self addChoices:kNodes count:2 action:@selector(chooseNodes:) to:_nodesItem];
     _cityItem = [self add:@"" action:@selector(chooseCity:) to:m];
-    _signs = [self addRow:@"Show Signs in Menu Bar" width:420 action:@selector(toggleSigns:) to:m];
-    _login = [self addRow:@"Open at Login" width:420 action:@selector(toggleLogin:) to:m];
+    _signs = [self addRow:@"Show Signs in Menu Bar" width:440 action:@selector(toggleSigns:) to:m];
+    _login = [self addRow:@"Open at Login" width:440 action:@selector(toggleLogin:) to:m];
     [m addItem:NSMenuItem.separatorItem];
     NSMenuItem *quit = [self add:@"Quit Sol" action:@selector(terminate:) to:m];
     quit.target = NSApp;
@@ -277,11 +290,14 @@ static NSArray<City *> *loadCities(void) {
         row.title = [NSString stringWithFormat:@"%@, %d degrees %d minutes %@, %@house %d%@", nameOf(i, zodiac), deg, min, kSign[sign],
                      stars ? [NSString stringWithFormat:@"%@ pada %d, ", kNakshatra[sky_nakshatra(_sky.lon[i])], sky_pada(_sky.lon[i])] : @"",
                      _sky.house[i], _sky.retrograde[i] ? @", retrograde" : @""];
+        int sun = sky_combust(&_sky, i, western(zodiac));
+        row.mark = sun == COMBUST ? @"flame.fill" : sun == CAZIMI ? @"sun.max.fill" : nil;
+        if (sun) row.title = [row.title stringByAppendingString:sun == COMBUST ? @", combust" : @", cazimi"];
         row.on = [pins containsObject:@(i)];
         if (i == LILITH) row.enclosingMenuItem.hidden = !western(zodiac);
     }
-    _labels.columns = @[ @"", @"Planet", @"Position", @"", stars ? @"Nakshatra, Pada" : @"Sign", @"House", @"" ];
-    _labels.title = stars ? @"Planet, position, nakshatra and pada, house" : @"Planet, position, sign, house";
+    _labels.columns = @[ @"", @"Planet", @"Position", @"", stars ? @"Nakshatra, Pada" : @"Sign", @"House", @"Status" ];
+    _labels.title = stars ? @"Planet, position, nakshatra and pada, house, status" : @"Planet, position, sign, house, status";
     NSString *time = [NSDateFormatter localizedStringFromDate:NSDate.date dateStyle:NSDateFormatterMediumStyle
                                                     timeStyle:NSDateFormatterShortStyle];
     NSString *city = [settings() stringForKey:@"city"] ?: @"";

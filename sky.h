@@ -109,7 +109,8 @@ static inline Sky sky_at(double ut, double latitude, double longitude, int zodia
 
     for (int i = SUN; i <= KETU; i++) {
         s.lon[i] = sky_body(i, t, trueNode);
-        s.retrograde[i] = i != RAHU && i != KETU && sky_diff(sky_body(i, after, 0), sky_body(i, before, 0)) < 0;
+        // The mean nodes always move backwards. The true ones turn forwards for a few days now and then.
+        s.retrograde[i] = sky_diff(sky_body(i, after, trueNode), sky_body(i, before, trueNode)) < 0;
     }
     s.lon[LILITH] = sky_body(LILITH, t, 0);
     s.retrograde[LILITH] = 0;
@@ -146,6 +147,17 @@ static inline Sky sky_at(double ut, double latitude, double longitude, int zodia
 // The 27 nakshatras divide the sidereal zodiac equally, and each has four padas.
 static inline int sky_nakshatra(double lon) { return (int)(sky_wrap(lon) * 27 / 360) % 27; }       // 0 to 26
 static inline int sky_pada(double lon) { return (int)(sky_wrap(lon) * 108 / 360) % 4 + 1; }        // 1 to 4
+
+// Whether the Sun is too close, by the rules of each tradition. Only the Moon and the planets known
+// to the ancients can be combust. Western astrology also has cazimi, at the very heart of the Sun.
+enum { CLEAR, COMBUST, CAZIMI };
+static inline int sky_combust(const Sky *s, int point, int western) {
+    static const double limit[] = { 0, 12, 14, 10, 17, 11, 15 }, retro[] = { 0, 12, 12, 8, 17, 11, 15 };
+    if (point < MOON || point > SATURN) return CLEAR;
+    double apart = fabs(sky_diff(s->lon[point], s->lon[SUN]));
+    if (western) return apart <= 17.0 / 60 ? CAZIMI : apart <= 8.5 ? COMBUST : CLEAR;
+    return apart <= (s->retrograde[point] ? retro : limit)[point] ? COMBUST : CLEAR;
+}
 
 static inline const char *sky_moon_phase(double angle) {
     static const char *names[] = { "New Moon", "Waxing Crescent", "First Quarter", "Waxing Gibbous",

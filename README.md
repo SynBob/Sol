@@ -23,7 +23,8 @@ It asks whether to install for just you or for all users. Run it again after an 
 - **Zodiac** offers sidereal (Lahiri, Krishnamurti, Fagan-Bradley or Raman) and tropical.
 - **Houses** offers Placidus, Whole Sign and Equal.
 - **Show** switches the table between signs and nakshatras with padas, in the Lahiri, Krishnamurti and Raman zodiacs. The symbol beside each position is always the sign. P. and U. stand for Purva and Uttara.
-- **Lunar Nodes** offers mean or true. They can be more than a degree apart.
+- **Lunar Nodes** offers mean or true. They can be more than a degree apart. The mean nodes are always retrograde, while the true ones sometimes move forwards for a few days.
+- **Status** shows how each planet is doing. **℞** means retrograde. A **flame** means combust, or too close to the Sun, and a small **sun** means cazimi, at its very centre.
 - **Show Signs in Menu Bar** adds the sign after each degree. Turn it off to save space.
 - **Option-click** for some advice.
 
@@ -52,6 +53,20 @@ With the tropical or Fagan-Bradley zodiac, they're called North Node and South N
 
 **Why are the nodes different in another app?**
 It may use the true node where Sol uses the mean one. Change it under **Lunar Nodes**.
+
+**When is a planet combust?**
+When it's within this distance of the Sun along the zodiac. The rules follow the zodiac you choose, and sources differ on the exact limits.
+
+| | Lahiri, Krishnamurti, Raman | Tropical, Fagan-Bradley |
+|---|---|---|
+| Moon | 12° | 8° 30′ |
+| Mercury | 14°, or 12° when retrograde | 8° 30′ |
+| Venus | 10°, or 8° when retrograde | 8° 30′ |
+| Mars | 17° | 8° 30′ |
+| Jupiter | 11° | 8° 30′ |
+| Saturn | 15° | 8° 30′ |
+
+With the tropical and Fagan-Bradley zodiacs, a planet within 17′ is cazimi instead. Uranus, Neptune, Pluto, the nodes and Lilith are never marked.
 
 **Why does it say Whole Sign when I chose Placidus?**
 Placidus can't be calculated near the poles, because some degrees never rise or set there.
