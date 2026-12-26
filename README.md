@@ -100,13 +100,31 @@ Sources disagree about the nodes, so they're never marked. Neither are Uranus, N
 **Why does it say Whole Sign when I chose Placidus?**
 Placidus can't be calculated near the poles, because some degrees never rise or set there.
 
+## In the terminal
+
+Prefer a command to a menu? The `cli` folder has a version for any Unix shell, on macOS or Linux. It needs only a C compiler and `make`, and it works out everything the same way as the app.
+
+    cd Sol/cli
+    sudo make install
+
+    sol --city calgary --save       # the table, and remember the city
+    sol moon jupiter                # ☽ 7° Can  ♃ 2° Leo ℞
+    sol --zodiac tropical --rulers
+    sol --city ranchi --time "2000-01-01 9:30 pm"    # by the clock in Ranchi
+    sol --ask                       # asks for the city, date, time and zodiac
+    sol --output chart.md           # saves it as Markdown, or as text with .txt
+    sol --watch                     # keeps itself up to date
+    sol --json                      # for use in other programs
+
+Files hold the figures only, with no interpretation, and Sol never replaces one without asking. `--time` uses the city's own time zone, including past changes to it. For somewhere the list has wrong, or a birth record in another zone, add one with `--zone +5:30`. `sol --help` lists the rest. To install without a password, use `make install PREFIX=$HOME/.local` and have `~/.local/bin` in your `PATH`. The same command with `uninstall` removes it.
+
 ## Remove
 
     bash install.sh uninstall
 
 ## Files
 
-`sky.h` works out the positions and houses, `main.m` is the app, `cities.txt` is the city list, and `install.sh` builds and installs. `astronomy.c` and `astronomy.h` are from Astronomy Engine by Don Cross.
+`sky.h` works out the positions and houses, `main.m` is the app, `cli` is the terminal version, `cities.txt` is the city list, and `install.sh` builds and installs. `astronomy.c` and `astronomy.h` are from Astronomy Engine by Don Cross.
 
 ## Licence
 

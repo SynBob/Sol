@@ -24,5 +24,5 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-City names and coordinates (cities.txt) are from GeoNames, https://www.geonames.org, trimmed to larger cities
+City names, coordinates and time zones (cities.txt) are from GeoNames, https://www.geonames.org, trimmed to larger cities
 and reformatted. Licensed under Creative Commons Attribution 4.0, https://creativecommons.org/licenses/by/4.0/

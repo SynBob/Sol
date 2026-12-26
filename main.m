@@ -238,7 +238,7 @@ static NSArray<City *> *loadCities(void) {
     NSMutableArray<City *> *all = [NSMutableArray new];
     for (NSString *line in [text componentsSeparatedByString:@"\n"]) {
         NSArray<NSString *> *f = [line componentsSeparatedByString:@"|"];
-        if (f.count != 3) continue;
+        if (f.count < 3) continue;                         // the time zone after them is for the terminal version
         City *c = [City new];
         c.name = f[0]; c.latitude = f[1].doubleValue; c.longitude = f[2].doubleValue;
         [all addObject:c];
