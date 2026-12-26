@@ -9,6 +9,7 @@ enum { SUN, MOON, MERCURY, VENUS, MARS, JUPITER, SATURN, URANUS, NEPTUNE, PLUTO,
        LILITH, SKY_POINTS };                                // pins are saved by number, so add new ones at the end
 enum { LAHIRI, KRISHNAMURTI, FAGAN_BRADLEY, RAMAN, TROPICAL, SKY_ZODIACS };
 enum { PLACIDUS, WHOLE_SIGN, EQUAL_HOUSE, SKY_HOUSES };
+enum { NO_DIGNITY, EXALTED, DEBILITATED, OWN_SIGN };
 
 typedef struct {
     double lon[SKY_POINTS];          // degrees from 0 Aries in the chosen zodiac
@@ -157,6 +158,29 @@ static inline int sky_combust(const Sky *s, int point, int western) {
     double apart = fabs(sky_diff(s->lon[point], s->lon[SUN]));
     if (western) return apart <= 17.0 / 60 ? CAZIMI : apart <= 8.5 ? COMBUST : CLEAR;
     return apart <= (s->retrograde[point] ? retro : limit)[point] ? COMBUST : CLEAR;
+}
+
+static inline int sky_ruler(int sign) {
+    static const int ruler[] = { MARS, VENUS, MERCURY, MOON, SUN, MERCURY, VENUS, MARS, JUPITER, SATURN, SATURN, JUPITER };
+    return ruler[sign];
+}
+
+// The planets rule the 27 nakshatras in turn, in the order of the Vimshottari dashas.
+static inline int sky_nakshatra_ruler(int nakshatra) {
+    static const int ruler[] = { KETU, VENUS, SUN, MOON, MARS, RAHU, JUPITER, SATURN, MERCURY };
+    return ruler[nakshatra % 9];
+}
+
+// The padas take the signs in turn from Aries, 108 of them in all. This is the sign of the navamsa chart.
+static inline int sky_pada_sign(double lon) { return (sky_nakshatra(lon) * 4 + sky_pada(lon) - 1) % 12; }
+
+// Exalted in one sign, debilitated in the opposite one, and at home in the signs it rules. Mercury is both
+// exalted and at home in Virgo, and counts as exalted. Every zodiac uses the same signs.
+static inline int sky_dignity(const Sky *s, int point) {
+    static const int exalted[] = { 0, 1, 5, 11, 9, 3, 6 };         // Sun in Aries, Moon in Taurus, and so on
+    if (point < SUN || point > SATURN) return NO_DIGNITY;
+    int sign = (int)(s->lon[point] / 30) % 12, past = (sign - exalted[point] + 12) % 12;
+    return past == 0 ? EXALTED : past == 6 ? DEBILITATED : sky_ruler(sign) == point ? OWN_SIGN : NO_DIGNITY;
 }
 
 static inline const char *sky_moon_phase(double angle) {

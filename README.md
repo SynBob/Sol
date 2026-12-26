@@ -25,9 +25,11 @@ It asks whether to install for just you or for all users. Run it again after an 
 - **Zodiac** offers sidereal (Lahiri, Krishnamurti, Fagan-Bradley or Raman) and tropical.
 - **Houses** offers Placidus, Whole Sign and Equal.
 - **Show** switches the table between signs and nakshatras with padas, in the Lahiri, Krishnamurti and Raman zodiacs. The symbol beside each position is always the sign. P. and U. stand for Purva and Uttara.
+- **Rest the pointer** on a sign for its name and ruler, on a nakshatra for the rulers of the nakshatra and its pada, or on a status mark for what it means.
 - **Lunar Nodes** offers mean or true. They can be more than a degree apart. The mean nodes are always retrograde, while the true ones sometimes move forwards for a few days.
-- **Status** shows how each planet is doing. **℞** means retrograde. A **flame** means combust, or too close to the Sun, and a small **sun** means cazimi, at its very centre.
+- **Status** shows how each planet is doing. **℞** means retrograde. A **flame** means combust, or too close to the Sun, and a small **sun** means cazimi, at its very centre. Pinned planets show these marks in the menu bar too. **↑** means exalted, **↓** debilitated, and a **crown** means the planet is in its own sign.
 - **Signs in Menu Bar** shows the sign after each degree as text (3° Can) or as a symbol (3° ♋). Hide it to save space.
+- **Guide** explains every mark and symbol, and which settings go together in Vedic and Western astrology.
 - **Option-click** for some advice.
 
 Choose the zodiac and the house system:
@@ -73,6 +75,23 @@ When it's within this distance of the Sun along the zodiac. The rules follow the
 | Saturn | 15° | 8° 30′ |
 
 With the tropical and Fagan-Bradley zodiacs, a planet within 17′ is cazimi instead. Uranus, Neptune, Pluto, the nodes and Lilith are never marked.
+
+**When is a planet exalted, debilitated or in its own sign?**
+When it's anywhere in one of these signs. They're the same in every zodiac, but a planet's sign can differ between zodiacs.
+
+| | Exalted ↑ | Debilitated ↓ | Own sign (crown) |
+|---|---|---|---|
+| Sun | Aries | Libra | Leo |
+| Moon | Taurus | Scorpio | Cancer |
+| Mercury | Virgo | Pisces | Gemini, Virgo |
+| Venus | Pisces | Virgo | Taurus, Libra |
+| Mars | Capricorn | Cancer | Aries, Scorpio |
+| Jupiter | Cancer | Capricorn | Sagittarius, Pisces |
+| Saturn | Libra | Aries | Capricorn, Aquarius |
+
+Mercury in Virgo shows ↑, because exaltation ranks higher.
+
+Sources disagree about the nodes, so they're never marked. Neither are Uranus, Neptune, Pluto and Lilith.
 
 **Why does it say Whole Sign when I chose Placidus?**
 Placidus can't be calculated near the poles, because some degrees never rise or set there.

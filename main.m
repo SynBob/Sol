@@ -42,6 +42,58 @@ static NSString *nameOf(int point, int zodiac) {
     return kName[point];
 }
 
+static NSString *ruledBy(int planet) {
+    return [NSString stringWithFormat:@"ruled by %@%@", planet == SUN || planet == MOON ? @"the " : @"", kName[planet]];
+}
+
+#pragma mark - Hints
+
+// A small note under whatever the pointer rests on. macOS's own tooltips aren't dependable in a menu's custom rows.
+static NSPanel *gHint;
+static id gHintOwner;
+
+static void hideHint(id owner) {                           // nil hides it whoever asked for it
+    if (owner && owner != gHintOwner) return;
+    gHintOwner = nil;
+    [gHint orderOut:nil];
+}
+
+static void showHint(id owner, NSString *text, NSRect cell, NSScreen *screen) {
+    static NSTextField *label;
+    if (!gHint) {
+        gHint = [[NSPanel alloc] initWithContentRect:NSMakeRect(0, 0, 100, 24)
+            styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel backing:NSBackingStoreBuffered defer:NO];
+        gHint.releasedWhenClosed = NO;
+        gHint.hidesOnDeactivate = NO;
+        gHint.ignoresMouseEvents = YES;
+        gHint.level = NSPopUpMenuWindowLevel + 1;          // above the menu
+        gHint.opaque = NO;
+        gHint.backgroundColor = NSColor.clearColor;
+        gHint.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
+        NSVisualEffectView *back = [[NSVisualEffectView alloc] initWithFrame:NSMakeRect(0, 0, 100, 24)];
+        back.material = NSVisualEffectMaterialToolTip;
+        back.state = NSVisualEffectStateActive;
+        back.wantsLayer = YES;
+        back.layer.cornerRadius = 6;
+        back.layer.masksToBounds = YES;
+        label = [NSTextField labelWithString:@""];
+        label.font = [NSFont systemFontOfSize:12];
+        label.maximumNumberOfLines = 0;
+        [back addSubview:label];
+        gHint.contentView = back;
+    }
+    gHintOwner = owner;
+    label.stringValue = text;
+    [label sizeToFit];
+    NSSize s = label.frame.size;
+    [label setFrameOrigin:NSMakePoint(8, 5)];
+    NSRect box = NSMakeRect(cell.origin.x - 4, cell.origin.y - s.height - 12, s.width + 16, s.height + 10), area = screen.visibleFrame;
+    if (box.origin.y < area.origin.y) box.origin.y = NSMaxY(cell) + 2;
+    box.origin.x = fmax(area.origin.x + 4, fmin(box.origin.x, NSMaxX(area) - box.size.width - 4));
+    [gHint setFrame:box display:YES];
+    [gHint orderFrontRegardless];
+}
+
 #pragma mark - Menu rows
 
 // An ordinary menu item closes the menu when chosen. This looks like one but leaves the menu open.
@@ -49,12 +101,14 @@ static NSString *nameOf(int point, int zodiac) {
 @interface Row : NSView
 @property (nonatomic) BOOL on, label;          // a label only names the columns
 @property (nonatomic) NSInteger number;
-@property (nonatomic, copy) NSString *title, *mark;        // mark: a symbol drawn after the columns
-@property (nonatomic, copy) NSArray<NSString *> *columns;
+@property (nonatomic, copy) NSString *title;
+@property (nonatomic, copy) NSArray<NSString *> *columns, *marks;    // marks: symbols drawn after the columns
+@property (nonatomic, copy) NSArray<NSString *> *hints;            // for the sign's symbol, the sign or nakshatra after it, and the status
 - (instancetype)initWithTitle:(NSString *)title width:(CGFloat)width target:(id)target action:(SEL)action;
 @end
 
-@implementation Row { __weak id _target; SEL _action; BOOL _hovered; NSImageView *_tick; }
+@implementation Row { __weak id _target; SEL _action; BOOL _hovered; NSImageView *_tick; NSArray<NSTrackingArea *> *_cells; NSTimer *_wait;
+    __weak NSTrackingArea *_waiting; }
 
 - (instancetype)initWithTitle:(NSString *)title width:(CGFloat)width target:(id)target action:(SEL)action {
     CGFloat needed = ceil([title sizeWithAttributes:@{ NSFontAttributeName: [NSFont menuFontOfSize:0] }].width) + 60;
@@ -76,12 +130,44 @@ static NSString *nameOf(int point, int zodiac) {
 
 - (void)setTitle:(NSString *)title { _title = [title copy]; self.needsDisplay = YES; }
 - (void)setColumns:(NSArray<NSString *> *)columns { _columns = [columns copy]; self.needsDisplay = YES; }
-- (void)setMark:(NSString *)mark { _mark = [mark copy]; self.needsDisplay = YES; }
+- (void)setMarks:(NSArray<NSString *> *)marks { _marks = [marks copy]; self.needsDisplay = YES; }
 - (void)setOn:(BOOL)on { _on = on; _tick.hidden = !on; }
 - (void)setHovered:(BOOL)hovered { _hovered = hovered; self.needsDisplay = YES; }
-- (void)mouseEntered:(NSEvent *)e { [self setHovered:YES]; }
-- (void)mouseExited:(NSEvent *)e { [self setHovered:NO]; }
-- (void)viewDidMoveToWindow { [super viewDidMoveToWindow]; [self setHovered:NO]; }   // the menu opened or closed
+- (void)setHints:(NSArray<NSString *> *)hints {
+    _hints = [hints copy];
+    if (_cells) return;
+    NSTrackingAreaOptions when = NSTrackingMouseEnteredAndExited | NSTrackingActiveAlways;
+    _cells = @[ [[NSTrackingArea alloc] initWithRect:NSMakeRect(184, 0, 27, self.bounds.size.height) options:when owner:self userInfo:nil],
+                [[NSTrackingArea alloc] initWithRect:NSMakeRect(212, 0, 108, self.bounds.size.height) options:when owner:self userInfo:nil],
+                [[NSTrackingArea alloc] initWithRect:NSMakeRect(362, 0, 63, self.bounds.size.height) options:when owner:self userInfo:nil] ];
+    for (NSTrackingArea *cell in _cells) [self addTrackingArea:cell];
+}
+- (void)mouseEntered:(NSEvent *)e {
+    NSTrackingArea *cell = e.trackingArea;
+    NSUInteger i = _cells && cell ? [_cells indexOfObjectIdenticalTo:cell] : NSNotFound;
+    if (i == NSNotFound) { [self setHovered:YES]; return; }
+    [_wait invalidate];
+    _waiting = cell;
+    __weak Row *weak = self;
+    void (^show)(NSTimer *) = ^(NSTimer *t) {
+        Row *row = weak;
+        if (!row.window || i >= row.hints.count || !row.hints[i].length) return;
+        showHint(cell, row.hints[i], [row.window convertRectToScreen:[row convertRect:cell.rect toView:nil]], row.window.screen);
+    };
+    if (gHintOwner) { show(nil); return; }                 // one is already showing, so move straight on
+    _wait = [NSTimer timerWithTimeInterval:0.3 repeats:NO block:show];
+    [NSRunLoop.mainRunLoop addTimer:_wait forMode:NSRunLoopCommonModes];
+    [NSRunLoop.mainRunLoop addTimer:_wait forMode:NSEventTrackingRunLoopMode];
+}
+- (void)mouseExited:(NSEvent *)e {
+    NSTrackingArea *cell = e.trackingArea;
+    if (!_cells || !cell || [_cells indexOfObjectIdenticalTo:cell] == NSNotFound) [self setHovered:NO];
+    else {
+        if (_waiting == cell) [_wait invalidate];          // the pointer may already have entered the next one
+        hideHint(cell);
+    }
+}
+- (void)viewDidMoveToWindow { [super viewDidMoveToWindow]; [self setHovered:NO]; [_wait invalidate]; }   // the menu opened or closed
 - (BOOL)acceptsFirstMouse:(NSEvent *)e { return YES; }
 - (void)choose { if (!_label) [NSApp sendAction:_action to:_target from:self]; }
 - (void)mouseUp:(NSEvent *)e {
@@ -109,13 +195,14 @@ static NSString *nameOf(int point, int zodiac) {
         if (_label && i == 6) [self draw:_columns[i] at:place[i].x - 7 style:style align:Left];        // starts where the marks do
         else [self draw:_columns[i] at:place[i].x style:i == 0 || i == 3 ? larger : style align:place[i].align];
     }
-    if (_mark) {                                           // in the same colour as the text, after any retrograde sign
-        CGFloat centre = [_columns.lastObject length] ? 394 : 374;
-        NSImage *image = [[NSImage imageWithSystemSymbolName:_mark accessibilityDescription:nil]
+    CGFloat centre = [_columns.lastObject length] ? 394 : 374;
+    for (NSString *mark in _marks) {                       // in the same colour as the text, after any retrograde sign
+        NSImage *image = [[NSImage imageWithSystemSymbolName:mark accessibilityDescription:nil]
             imageWithSymbolConfiguration:[[NSImageSymbolConfiguration configurationWithPointSize:size - 1 weight:NSFontWeightRegular]
                 configurationByApplyingConfiguration:[NSImageSymbolConfiguration configurationWithPaletteColors:@[ color ]]]];
         NSSize s = image.size;
         [image drawInRect:NSMakeRect(centre - s.width / 2, (self.bounds.size.height - s.height) / 2, s.width, s.height)];
+        centre += 20;
     }
 }
 
@@ -128,6 +215,9 @@ static NSString *nameOf(int point, int zodiac) {
 - (BOOL)isAccessibilityElement { return YES; }
 - (NSAccessibilityRole)accessibilityRole { return _label ? NSAccessibilityStaticTextRole : NSAccessibilityCheckBoxRole; }
 - (NSString *)accessibilityLabel { return _title; }
+- (NSString *)accessibilityHelp {                          // the status is already part of the title
+    return _hints.count < 2 ? nil : [[_hints subarrayWithRange:NSMakeRange(0, 2)] componentsJoinedByString:@". "];
+}
 - (id)accessibilityValue { return _label ? (id)_title : @(_on); }
 - (BOOL)accessibilityPerformPress { [self choose]; return !_label; }
 @end
@@ -156,6 +246,142 @@ static NSArray<City *> *loadCities(void) {
     return all;
 }
 
+#pragma mark - Guide
+
+// One of the table's marks, to go in a line of text. The colour is looked up each time it's drawn, so it always matches.
+static NSAttributedString *markText(NSString *name, NSString *meaning, CGFloat points) {
+    NSImageSymbolConfiguration *shape = [NSImageSymbolConfiguration configurationWithPointSize:points weight:NSFontWeightRegular];
+    NSSize size = [[NSImage imageWithSystemSymbolName:name accessibilityDescription:nil] imageWithSymbolConfiguration:shape].size;
+    NSImage *image = [NSImage imageWithSize:size flipped:NO drawingHandler:^BOOL(NSRect r) {
+        [[[NSImage imageWithSystemSymbolName:name accessibilityDescription:nil] imageWithSymbolConfiguration:
+            [shape configurationByApplyingConfiguration:[NSImageSymbolConfiguration configurationWithPaletteColors:@[ NSColor.labelColor ]]]]
+            drawInRect:r];
+        return YES;
+    }];
+    image.cacheMode = NSImageCacheNever;
+    image.accessibilityDescription = meaning;
+    NSTextAttachment *mark = [NSTextAttachment new];
+    mark.image = image;
+    mark.bounds = NSMakeRect(0, -1.5, size.width, size.height);           // level with the capital letters
+    return [NSAttributedString attributedStringWithAttachment:mark];
+}
+
+// Closes with Escape or Command-W. Without a menu of its own at the top of the screen, Sol has to do that itself.
+@interface GuideWindow : NSWindow
+@end
+@implementation GuideWindow
+- (void)sendEvent:(NSEvent *)e {
+    BOOL command = (e.modifierFlags & NSEventModifierFlagCommand) != 0;
+    if (e.type == NSEventTypeKeyDown && (e.keyCode == 53 || (command && [e.charactersIgnoringModifiers isEqualToString:@"w"]))) [self close];
+    else [super sendEvent:e];
+}
+@end
+
+static NSAttributedString *guideText(int zodiac, int houses) {
+    NSMutableAttributedString *all = [NSMutableAttributedString new];
+    NSParagraphStyle *(^spaced)(CGFloat, CGFloat, BOOL) = ^NSParagraphStyle *(CGFloat before, CGFloat after, BOOL columns) {
+        NSMutableParagraphStyle *p = [NSMutableParagraphStyle new];
+        p.paragraphSpacingBefore = before;
+        p.paragraphSpacing = after;
+        p.lineSpacing = 2;
+        if (columns) {                                     // symbol, name, then text that wraps under itself
+            p.tabStops = @[ [[NSTextTab alloc] initWithTextAlignment:NSTextAlignmentLeft location:28 options:@{}],
+                            [[NSTextTab alloc] initWithTextAlignment:NSTextAlignmentLeft location:140 options:@{}] ];
+            p.headIndent = 140;
+        }
+        return p;
+    };
+    NSDictionary *(^style)(NSFont *, NSParagraphStyle *) = ^NSDictionary *(NSFont *font, NSParagraphStyle *p) {
+        return @{ NSFontAttributeName: font, NSForegroundColorAttributeName: NSColor.labelColor, NSParagraphStyleAttributeName: p };
+    };
+    NSDictionary *body = style([NSFont systemFontOfSize:13], spaced(0, 8, NO)), *row = style([NSFont systemFontOfSize:13], spaced(0, 5, YES)),
+        *bold = style([NSFont systemFontOfSize:13 weight:NSFontWeightSemibold], spaced(0, 5, YES)),
+        *larger = style([NSFont systemFontOfSize:17], spaced(0, 5, YES)),
+        *title = style([NSFont systemFontOfSize:17 weight:NSFontWeightBold], spaced(16, 6, NO));
+    void (^put)(NSString *, NSDictionary *) = ^(NSString *text, NSDictionary *how) {
+        [all appendAttributedString:[[NSAttributedString alloc] initWithString:text attributes:how]];
+    };
+    void (^heading)(NSString *) = ^(NSString *text) { put([text stringByAppendingString:@"\n"], title); };
+    void (^say)(NSString *) = ^(NSString *text) { put([text stringByAppendingString:@"\n"], body); };
+    void (^item)(NSString *, NSString *, NSString *) = ^(NSString *symbol, NSString *name, NSString *text) {
+        put(symbol, larger);
+        put([NSString stringWithFormat:@"\t%@\t", name], bold);
+        put([text stringByAppendingString:@"\n"], row);
+    };
+    void (^mark)(NSString *, NSString *, NSString *) = ^(NSString *image, NSString *name, NSString *text) {
+        NSMutableAttributedString *symbol = [markText(image, name, 13) mutableCopy];
+        [symbol addAttributes:row range:NSMakeRange(0, symbol.length)];   // a line is laid out by its first character
+        [all appendAttributedString:symbol];
+        item(@"", name, text);
+    };
+
+    say([NSString stringWithFormat:@"You're using %@ with %@ houses, a %@ setup.", kZodiac[zodiac], kHouses[houses],
+         western(zodiac) ? @"Western" : @"Vedic"]);
+
+    heading(@"Status");
+    item(@"℞", @"Retrograde", @"Seems to move backwards through the zodiac, as seen from Earth.");
+    mark(@"flame.fill", @"Combust", @"Too close to the Sun, and lost in its glare. The limit is 8° to 17° in the Vedic zodiacs, depending on the "
+                                     "planet, and 8° 30′ in the Western ones.");
+    mark(@"sun.max.fill", @"Cazimi", @"At the very heart of the Sun, within 17′. Traditionally a strength. Western zodiacs only.");
+    mark(@"arrow.up", @"Exalted", @"In the sign where it's traditionally strongest.");
+    mark(@"arrow.down", @"Debilitated", @"In the opposite sign, where it's traditionally weakest.");
+    mark(@"crown.fill", @"Own sign", @"In a sign it rules, so at home.");
+    say(@"Pinned planets show the first three in the menu bar too.");
+
+    heading(@"Which zodiac?");
+    say(@"The tropical zodiac starts from the March equinox, and the sidereal ones from the stars. They're about 24° apart now, so most "
+         "planets are one sign earlier in a sidereal zodiac.");
+    item(@"", @"Lahiri", @"Vedic, and the usual choice in India. Goes with Whole Sign houses, Nakshatra and Pada, and mean nodes.");
+    item(@"", @"Krishnamurti", @"Vedic, for the KP system. Goes with Placidus houses, and Nakshatra and Pada.");
+    item(@"", @"Raman", @"Vedic, after B. V. Raman. Set the rest as for Lahiri.");
+    item(@"", @"Tropical", @"Western, and the zodiac of everyday star signs. Goes with Placidus houses, or Whole Sign for older traditions.");
+    item(@"", @"Fagan-Bradley", @"Western astrology measured from the stars. House systems vary.");
+    say(@"To compare with another app or a printed chart, use the same zodiac, houses and nodes as it does.");
+
+    heading(@"What changes with the zodiac");
+    item(@"", @"Vedic", @"The nodes are Rahu and Ketu. The table can show nakshatras in place of signs.");
+    item(@"", @"Western", @"The nodes are North Node and South Node. Lilith joins the table, and planets can be cazimi.");
+
+    heading(@"Houses and the rest");
+    item(@"", @"Whole Sign", @"Each sign is one house, and the Ascendant's sign is the 1st.");
+    item(@"", @"Equal", @"Every house is 30°, starting from the Ascendant's exact degree.");
+    item(@"", @"Placidus", @"Houses differ in size, based on how long each degree takes to rise. It can't be worked out near the poles, "
+                            "so Sol uses Whole Sign there.");
+    item(@"", @"Ascendant", @"The degree of the zodiac rising in the east. It moves about a degree every four minutes.");
+    item(@"", @"Midheaven", @"Where the zodiac crosses the north-south line, high in the sky.");
+    item(@"", @"Nakshatra", @"One of 27 equal parts of the zodiac, each 13° 20′ and ruled by a planet. A pada is a quarter of one, and "
+                             "belongs to a sign. Rest the pointer on one in the table to see its rulers.");
+    item(@"", @"Mean node", @"The nodes moving smoothly, always retrograde.");
+    item(@"", @"True node", @"The nodes with their wobble included, up to 2° away and sometimes moving forwards.");
+
+    heading(@"Planets");
+    for (int i = SUN; i <= SATURN; i++) {                  // read from the same rules as the table
+        NSMutableArray<NSString *> *own = [NSMutableArray new];
+        NSString *up = @"", *down = @"";
+        for (int sign = 0; sign < 12; sign++) {
+            Sky sky = { 0 };
+            sky.lon[i] = sign * 30 + 15;
+            int dignity = sky_dignity(&sky, i);
+            if (sky_ruler(sign) == i) [own addObject:kSign[sign]];
+            if (dignity == EXALTED) up = kSign[sign];
+            if (dignity == DEBILITATED) down = kSign[sign];
+        }
+        item(kSymbol[i], kName[i], [NSString stringWithFormat:@"Rules %@. Exalted in %@, debilitated in %@.",
+                                    [own componentsJoinedByString:@" and "], up, down]);
+    }
+    for (int i = URANUS; i <= PLUTO; i++) item(kSymbol[i], kName[i], @"Only ever marked retrograde.");
+    item(kSymbol[RAHU], @"Rahu", @"The North Node, where the Moon's path crosses the Sun's going north.");
+    item(kSymbol[KETU], @"Ketu", @"The South Node, exactly opposite.");
+    item(kSymbol[LILITH], @"Lilith", @"The mean Black Moon, the far point of the Moon's orbit.");
+
+    heading(@"Signs");
+    for (int sign = 0; sign < 12; sign++)
+        item(kSignSymbol[sign], kSign[sign], [NSString stringWithFormat:@"%@ in the menu bar, and %@.",
+                                              [kSign[sign] substringToIndex:3], ruledBy(sky_ruler(sign))]);
+    [all deleteCharactersInRange:NSMakeRange(all.length - 1, 1)];
+    return all;
+}
+
 #pragma mark - App
 
 @interface App : NSObject <NSApplicationDelegate, NSMenuDelegate, NSComboBoxDataSource>
@@ -170,6 +396,7 @@ static NSArray<City *> *loadCities(void) {
     NSTimer *_timer, *_live;                               // _live runs only while the menu is open
     NSArray<City *> *_cities;                              // only while choosing one
     Sky _sky;
+    GuideWindow *_guide;
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification *)n {
@@ -228,13 +455,13 @@ static NSArray<City *> *loadCities(void) {
     m.delegate = self;
     _heading = [self add:@"" action:NULL to:m];
     _heading.enabled = NO;
-    _labels = [self addRow:@"" width:440 action:NULL to:m];
+    _labels = [self addRow:@"" width:460 action:NULL to:m];
     _labels.label = YES;
     _planets = [NSMutableArray new];
     for (int n = 0; n < SKY_POINTS; n++) {
         int i = kOrder[n];
         if (i == ASC) [m addItem:NSMenuItem.separatorItem];
-        Row *row = [self addRow:kName[i] width:440 action:@selector(togglePin:) to:m];
+        Row *row = [self addRow:kName[i] width:460 action:@selector(togglePin:) to:m];
         row.number = i;
         [_planets addObject:row];
     }
@@ -253,8 +480,9 @@ static NSArray<City *> *loadCities(void) {
     _signsItem = [self add:@"" action:NULL to:m];
     _signs = [self addChoices:kMenuSigns count:MENU_SIGNS action:@selector(chooseSigns:) to:_signsItem];
     _cityItem = [self add:@"" action:@selector(chooseCity:) to:m];
-    _login = [self addRow:@"Open at Login" width:440 action:@selector(toggleLogin:) to:m];
+    _login = [self addRow:@"Open at Login" width:460 action:@selector(toggleLogin:) to:m];
     [m addItem:NSMenuItem.separatorItem];
+    [self add:@"Guide" action:@selector(showGuide:) to:m];
     NSMenuItem *quit = [self add:@"Quit Sol" action:@selector(terminate:) to:m];
     quit.target = NSApp;
 }
@@ -278,6 +506,7 @@ static NSArray<City *> *loadCities(void) {
     [NSRunLoop.mainRunLoop addTimer:_live forMode:NSEventTrackingRunLoopMode];
 }
 - (void)menuDidClose:(NSMenu *)menu {
+    hideHint(nil);
     [_live invalidate];
     _live = nil;
     _item.menu = nil;
@@ -308,13 +537,36 @@ static void setTitle(NSMenuItem *item, NSString *title) { if (![item.title isEqu
                                                   sky_pada(_sky.lon[i])];
         row.columns = @[ i == ASC || i == MC ? @"" : kSymbol[i], nameOf(i, zodiac), [NSString stringWithFormat:@"%d° %02d′", deg, min], kSignSymbol[sign],
                          place, kOrdinal[_sky.house[i]], back ];
+        // P. and U. are spelled out here, where there's room.
+        int star = sky_nakshatra(_sky.lon[i]), pada = sky_pada(_sky.lon[i]), padaSign = sky_pada_sign(_sky.lon[i]);
+        NSString *full = [[kNakshatra[star] stringByReplacingOccurrencesOfString:@"P. " withString:@"Purva "]
+            stringByReplacingOccurrencesOfString:@"U. " withString:@"Uttara "];
+        NSString *signHint = [NSString stringWithFormat:@"%@, %@", kSign[sign], ruledBy(sky_ruler(sign))];
+        NSString *placeHint = !stars ? signHint : [NSString stringWithFormat:@"%@ is %@\nPada %d belongs to %@, %@", full,
+                       ruledBy(sky_nakshatra_ruler(star)), pada, kSign[padaSign], ruledBy(sky_ruler(padaSign))];
+        NSMutableArray<NSString *> *status = [NSMutableArray new];
+        if (_sky.retrograde[i]) [status addObject:@"Retrograde: seems to move backwards"];
         // What VoiceOver reads.
         row.title = [NSString stringWithFormat:@"%@, %d degrees %d minutes %@, %@house %d%@", nameOf(i, zodiac), deg, min, kSign[sign],
                      stars ? [NSString stringWithFormat:@"%@ pada %d, ", kNakshatra[sky_nakshatra(_sky.lon[i])], sky_pada(_sky.lon[i])] : @"",
                      _sky.house[i], _sky.retrograde[i] ? @", retrograde" : @""];
         int sun = sky_combust(&_sky, i, western(zodiac));
-        row.mark = sun == COMBUST ? @"flame.fill" : sun == CAZIMI ? @"sun.max.fill" : nil;
-        if (sun) row.title = [row.title stringByAppendingString:sun == COMBUST ? @", combust" : @", cazimi"];
+        int dignity = sky_dignity(&_sky, i);
+        NSMutableArray<NSString *> *marks = [NSMutableArray new];
+        if (sun) {
+            int apart = (int)(fabs(sky_diff(_sky.lon[i], _sky.lon[SUN])) * 60);
+            [status addObject:[NSString stringWithFormat:@"%@: %d° %02d′ from the Sun", sun == COMBUST ? @"Combust" : @"Cazimi", apart / 60, apart % 60]];
+            [marks addObject:sun == COMBUST ? @"flame.fill" : @"sun.max.fill"];
+            row.title = [row.title stringByAppendingString:sun == COMBUST ? @", combust" : @", cazimi"];
+        }
+        if (dignity) {
+            NSString *what = dignity == EXALTED ? @"Exalted in" : dignity == DEBILITATED ? @"Debilitated in" : @"In its own sign,";
+            [status addObject:[NSString stringWithFormat:@"%@ %@", what, kSign[sign]]];
+            [marks addObject:dignity == EXALTED ? @"arrow.up" : dignity == DEBILITATED ? @"arrow.down" : @"crown.fill"];
+            row.title = [row.title stringByAppendingString:dignity == EXALTED ? @", exalted" : dignity == DEBILITATED ? @", debilitated" : @", in its own sign"];
+        }
+        row.marks = marks;
+        row.hints = @[ signHint, placeHint, [status componentsJoinedByString:@"\n"] ];
         row.on = [pins containsObject:@(i)];
         if (i == LILITH && row.enclosingMenuItem.hidden == western(zodiac)) row.enclosingMenuItem.hidden = !western(zodiac);
     }
@@ -357,6 +609,14 @@ static void setTitle(NSMenuItem *item, NSString *title) { if (![item.title isEqu
     return good;
 }
 
+// Each is made once, so that an unchanged title still counts as unchanged.
+- (NSAttributedString *)menuMark:(int)sun {
+    static NSMutableDictionary<NSNumber *, NSAttributedString *> *made;
+    if (!made) made = [NSMutableDictionary new];
+    if (!made[@(sun)]) made[@(sun)] = markText(sun == COMBUST ? @"flame.fill" : @"sun.max.fill", sun == COMBUST ? @"combust" : @"cazimi", 11);
+    return made[@(sun)];
+}
+
 - (void)showPins:(NSArray<NSNumber *> *)pins {
     CGFloat size = 13;
     int signs = self.menuSigns;
@@ -380,6 +640,8 @@ static void setTitle(NSMenuItem *item, NSString *title) { if (![item.title isEqu
         if (signs == SYMBOLS) { put(@" ", plain); put(kSignSymbol[minutes / 1800], larger); }
         if (signs == TEXT) put([@" " stringByAppendingString:[kSign[minutes / 1800] substringToIndex:3]], plain);      // Ari, Tau, Gem
         if (_sky.retrograde[i]) put(@" ℞", plain);
+        int sun = sky_combust(&_sky, i, western(choice(@"zodiac", SKY_ZODIACS)));
+        if (sun) { put(@" ", plain); [title appendAttributedString:[self menuMark:sun]]; }
     }
     NSStatusBarButton *button = _item.button;
     BOOL any = title.length > 0;
@@ -467,6 +729,27 @@ static void setTitle(NSMenuItem *item, NSString *title) { if (![item.title isEqu
     }
     _cities = nil;
     [self refresh];
+}
+
+- (void)showGuide:(id)sender {
+    if (!_guide) {
+        _guide = [[GuideWindow alloc] initWithContentRect:NSMakeRect(0, 0, 580, 640)
+            styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable backing:NSBackingStoreBuffered defer:NO];
+        _guide.releasedWhenClosed = NO;
+        _guide.title = @"Sol Guide";
+        _guide.contentMinSize = NSMakeSize(440, 300);
+        NSScrollView *scroll = [NSTextView scrollableTextView];
+        NSTextView *text = scroll.documentView;
+        text.editable = NO;
+        text.textContainerInset = NSMakeSize(20, 16);
+        _guide.contentView = scroll;
+        [_guide center];
+    }
+    NSTextView *text = ((NSScrollView *)_guide.contentView).documentView;
+    [text.textStorage setAttributedString:guideText(choice(@"zodiac", SKY_ZODIACS), _sky.houses)];
+    [text scrollRangeToVisible:NSMakeRange(0, 0)];
+    [NSApp activateIgnoringOtherApps:YES];
+    [_guide makeKeyAndOrderFront:nil];
 }
 
 - (void)astroBob {
