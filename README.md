@@ -32,6 +32,10 @@ It asks whether to install for just you or for all users. Run it again after an 
 - **Guide** explains every mark and symbol, and which settings go together in Vedic and Western astrology.
 - **Option-click** for some advice.
 
+The Guide explains the marks, and what goes with what:
+
+<img src="docs/guide.png" width="560" alt="Sol Guide window listing the status marks and what each zodiac is for">
+
 Choose the zodiac and the house system:
 
 <img src="docs/zodiac.png" width="400" alt="Zodiac choices: sidereal Lahiri, Krishnamurti, Fagan-Bradley and Raman, or tropical"> <img src="docs/houses.png" width="400" alt="House choices: Placidus, Whole Sign and Equal">

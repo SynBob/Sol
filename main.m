@@ -747,7 +747,7 @@ static void setTitle(NSMenuItem *item, NSString *title) { if (![item.title isEqu
     }
     NSTextView *text = ((NSScrollView *)_guide.contentView).documentView;
     [text.textStorage setAttributedString:guideText(choice(@"zodiac", SKY_ZODIACS), _sky.houses)];
-    [text scrollRangeToVisible:NSMakeRange(0, 0)];
+    [text scrollPoint:NSZeroPoint];                          // the very top, margin included
     [NSApp activateIgnoringOtherApps:YES];
     [_guide makeKeyAndOrderFront:nil];
 }
